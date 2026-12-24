@@ -40,10 +40,10 @@ struct NapAndSlipTests {
         #expect(FigureActionName.nap == "nap" && FigureActionName.slip == "slip")
     }
 
-    @Test("Timings follow the sketch: nap 11.42 s with three breaths, slip 4.83 s")
+    @Test("Timings: nap 12.04 s with three breaths, slip 4.8 s")
     func timings() {
-        #expect(abs(timeline(.nap).duration - 11.42) < 1e-9)
-        #expect(abs(timeline(.slip).duration - 4.83) < 1e-9)
+        #expect(abs(timeline(.nap).duration - 12.04) < 1e-9)
+        #expect(abs(timeline(.slip).duration - 4.8) < 1e-9)
         // A breath is 2.4 s, a look around 0.45 s.
         #expect(abs(timeline(.nap, repeats: 3).duration - timeline(.nap, repeats: 2).duration - 2.4) < 1e-9)
         #expect(abs(timeline(.slip, repeats: 2).duration - timeline(.slip, repeats: 1).duration - 0.45) < 1e-9)

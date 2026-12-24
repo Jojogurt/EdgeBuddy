@@ -53,7 +53,8 @@ struct RunStrideTests {
             }
             var time = window.lowerBound
             while time <= window.upperBound {
-                let phase = (time - window.lowerBound) / FigureJoints.runCycle + 1 - offset
+                // The strides follow the distance covered, whatever the pace.
+                let phase = (run.walkProgress(at: time) ?? 0) * distance / stride + 1 - offset
                 let turn = Int(phase.rounded(.down))
                 if phase - Double(turn) < beta {
                     let foot = FigureSkeleton(run.joints(at: time)).end(of: leg)
@@ -78,7 +79,7 @@ struct RunStrideTests {
         #expect(worstHeight < 0.2)
     }
 
-    @Test("The walk carries the figure exactly repeats * stride, at a steady pace")
+    @Test("The walk carries the figure exactly repeats * stride, steady between its first and last step")
     func walkDistance() throws {
         for repeats in 1...5 {
             let run = FigureTimeline(
@@ -90,9 +91,18 @@ struct RunStrideTests {
             let window = try #require(run.walkWindow)
             #expect(abs((run.walkProgress(at: window.lowerBound) ?? -1)) < 1e-9)
             #expect(abs((run.walkProgress(at: window.upperBound) ?? -1) - 1) < 1e-9)
-            // Constant ground speed: half-way in time is half-way in distance.
-            let middle = (window.lowerBound + window.upperBound) / 2
-            #expect(abs((run.walkProgress(at: middle) ?? -1) - 0.5) < 1e-9)
+            // Full, constant ground speed between the first step and the last:
+            // a cycle's length per `runCycle`.
+            guard repeats > 1 else { continue }
+            func time(at phase: Double) throws -> Double {
+                let share = phase / Double(repeats)
+                return try #require(run.keyframes.first { (run.walkProgress(at: $0.time) ?? 0) >= share - 1e-9 }).time
+            }
+            let full = try time(at: Double(repeats) - 0.52) - time(at: 0.48)
+            #expect(abs(full - (Double(repeats) - 1) * FigureJoints.runCycle) < 1e-6)
+            // It starts slower and ends slower, never faster than full pace.
+            #expect(try time(at: 0.2) - window.lowerBound > 0.25 * FigureJoints.runCycle)
+            #expect(try window.upperBound - time(at: Double(repeats) - 0.2) > 0.22 * FigureJoints.runCycle)
         }
     }
 
