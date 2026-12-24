@@ -6,6 +6,8 @@ change in minor releases.
 
 ## Unreleased
 
+- Changed: building the package now needs Xcode 26 or later (was 16). Apps can still run on
+  iOS 18 and macOS 15.
 - Changed: the figure moves more like a real body; how it looks has not changed.
   - It moves on through its poses instead of stopping in each one, and still stops crisply where a
     pose is meant to be held.

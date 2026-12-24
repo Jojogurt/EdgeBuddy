@@ -68,10 +68,19 @@ struct MotionTests {
         for (a, b) in zip(timeline.keyframes, timeline.keyframes.dropFirst()) where b.flight {
             flights += 1
             let dt = (b.time - a.time) / 10
-            let heights = (0...10).map { timeline.joints(at: a.time + Double($0) * dt).y }
-            let pulls = (1..<10).map { (heights[$0 + 1] - 2 * heights[$0] + heights[$0 - 1]) / (dt * dt) }
+            let heights = (0...10).map { (step: Int) -> Double in
+                Double(timeline.joints(at: a.time + Double(step) * dt).y)
+            }
+            let pulls = (1..<10).map { (step: Int) -> Double in
+                let before = heights[step] - heights[step - 1]
+                let after = heights[step + 1] - heights[step]
+                return (after - before) / (dt * dt)
+            }
             // Constant, and downward (y grows down).
-            #expect(pulls.allSatisfy { $0 > 0 && abs($0 - pulls[0]) < 1e-3 * pulls[0] })
+            let first = pulls[0]
+            let tolerance = 1e-3 * first
+            #expect(first > 0)
+            #expect(pulls.allSatisfy { abs($0 - first) < tolerance })
         }
         #expect(flights >= 4)
     }
