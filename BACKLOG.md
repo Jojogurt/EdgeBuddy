@@ -4,6 +4,36 @@ Persistent record of design discussions, decisions, and phase status. New entrie
 
 ---
 
+## Audit and realistic motion (2026-12-24)
+
+Context: Karol likes the figure's raw, pictogram look and asked for more realistic animation, on
+the branch `realistic-motion`. The 2026-11-21 prototype showed that generic polish (springs, squash,
+breathing, eyes) looks worse, so only the physics of the motion changed, no shapes.
+
+Cause found by measuring: every segment was a smoothstep, so the figure stopped dead at each
+keyframe (march 13 of 13, jumping jacks 13 of 13, swing 5 of 5); the march lifted its standing foot
+off the edge; the swing bent its arms at the bottom of the arc; landings had no give.
+
+Decisions:
+- `Keyframe.flows` (+ `FigureMotionCurve`): a C2 spline through the flowing keyframes, limited so it
+  never overshoots a pose. Holds and hit poses don't flow, so they stay crisp.
+- `Keyframe.flight`: the body's height is a parabola in the air.
+- `FigureEdgePoses.standing(_:)`: feet planted by IK, hips lowered as far as the lean needs.
+- Unchanged on purpose: the loader (`RunningFigure`), the `.spring` entrance, the flag, the side
+  climb, and the rest (breathing would keep the clock running).
+- Android parity fixtures (Phase 7) must be exported after this lands: poses and lengths changed.
+
+Audit of the stage and the public API, fixed on the same branch: see CHANGELOG "Unreleased".
+Left open: the `PeekingFigureView` state machine has no direct tests (extract its decisions into
+pure functions like `FigureChain`); the tappable area is the figure's whole box, not its outline.
+- [x] Discussed
+- [x] Researched
+- [x] Planned
+- [x] Executed
+- [ ] Committed (on the branch; not merged or released)
+
+---
+
 ## New actions: nap, slip (2026-11-21)
 
 Context: Karol asked for richer, more interesting animations. A first prototype added

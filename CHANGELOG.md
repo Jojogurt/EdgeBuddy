@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org); until 1.0 the public API may still
 change in minor releases.
 
+## Unreleased
+
+- Changed: the figure moves more like a real body; how it looks has not changed.
+  - It moves on through its poses instead of stopping in each one, and still stops crisply where a
+    pose is meant to be held.
+  - Jumps (`.jumpingJacks`, `.celebrate`) push off, fly in an arc and land in the knees.
+  - Standing feet stay planted on the edge and the weight shifts over them (`.march`, `.wave`,
+    `.sideStretch`); the `.flex` stances change by stepping instead of sliding.
+  - `.swing` is a pendulum: a push, fast through the bottom, slow at the ends, dying down.
+  - `.run` sinks into the knees, picks up speed over its first step and brakes after the last.
+  - `.handstand` kicks up from one leg and wobbles less each time; `.nap` and `.wormWalk` get
+    down on one knee at a time; `.champagne` kicks back as it goes off.
+  - The climb out steps onto the edge with one foot and stands up on it, without floating above it.
+  - Some actions last a little longer (`.jumpingJacks`, `.celebrate`, `.swing`, `.run`, `.nap`).
+- Fixed: turning `loops` on, or Low Power Mode off with `figureMotionEnabled(true)`, while the
+  figure stood still did not start the loop again.
+- Fixed: the figure could stay hidden after `isWaiting` ended if a scroll had parked it, or when a
+  card started to fit without a scroll (content loading, a row expanding).
+- Fixed: when its card left the screen during a scroll it could come out again mid-scroll.
+- Fixed: pinned or under Reduce Motion, where a tap does nothing, the figure still swallowed taps
+  meant for the content under it.
+- Fixed: an infinite `appearDelay`, a NaN `tempo` or a NaN pin `spot` no longer crash or restart it.
+
 ## 0.8.2 - 2026-11-21
 
 - Fixed: 0.8.0 and 0.8.1 did not compile with Xcode 16 (Swift 6.1): a local constant in the

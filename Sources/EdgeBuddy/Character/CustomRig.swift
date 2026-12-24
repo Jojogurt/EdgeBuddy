@@ -153,7 +153,8 @@ struct FigureSequence<Pose: FigureCharacterPose>: FigurePlayable {
             return
         }
 
-        let pace = max(request.tempo * variation.tempoScale, 0.1)
+        let speed = request.tempo * variation.tempoScale
+        let pace = speed.isFinite ? max(speed, 0.1) : 1
         var segments: [Segment] = []
         var time = 0.0
         func add(_ seconds: Double, _ kind: Kind, _ visibility: Visibility = .out) {

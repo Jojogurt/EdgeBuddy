@@ -189,8 +189,8 @@ HeroCard()
 
 ## Customization
 
-All settings are environment values — set them on the stage or anywhere
-above it (for example once at your app's root):
+Style is a parameter of the stage; everything else is an environment value -
+set it on the stage or anywhere above it (for example once at your app's root):
 
 ```swift
 .figureStage(style: FigureStyle(entrance: .spring, tempo: 1.2, appearDelay: 0.8...2,
@@ -353,9 +353,10 @@ doesn't play at that edge rests; an edge it never uses falls back to the free st
 
 ## Accessibility
 
-- The figure is decoration: hidden from VoiceOver, and it never takes taps
-  meant for the content under it (only the figure itself is tappable, and only
-  once it is out).
+- The figure is decoration: hidden from VoiceOver. It takes taps only in its
+  own small box (about its height, 56 pt by default) and only while it is out;
+  pinned or under Reduce Motion, where a tap does nothing, taps go through to
+  the content under it.
 - Hidden at accessibility text sizes (AX1 and larger), where it would cover
   too much of the larger text.
 - Reduce Motion: no loop, no tap relocation; it fades in and stands on a
@@ -375,7 +376,7 @@ doesn't play at that edge rests; an edge it never uses falls back to the free st
 
 ## Example
 
-`Examples/EdgeBuddyDemo` is a multiplatform (iOS + macOS) demo app with four tabs — Playground, Pinning, Static and Single card. Open `Examples/EdgeBuddyDemo/EdgeBuddyDemo.xcodeproj` in Xcode and run; see its README.
+`Examples/EdgeBuddyDemo` is a multiplatform (iOS + macOS) demo app with five tabs - Playground, Pinning, Static, Single card and Pager. Open `Examples/EdgeBuddyDemo/EdgeBuddyDemo.xcodeproj` in Xcode and run; see its README.
 
 ## License
 

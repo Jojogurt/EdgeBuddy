@@ -63,10 +63,15 @@ public struct FigureStyle: Equatable, Sendable {
     /// The wait before the first entrance: a random `appearDelay`, scaled
     /// by 1/`tempo`; 0 = come out at once.
     func entranceDelay(using generator: inout some RandomNumberGenerator) -> Double {
-        let range = max(appearDelay.lowerBound, 0)...max(appearDelay.upperBound, 0)
+        // An hour is as good as never; an endless range can't be drawn from.
+        func seconds(_ bound: Double) -> Double { min(max(bound, 0), 3600) }
+        let range = seconds(appearDelay.lowerBound)...seconds(appearDelay.upperBound)
         guard range.upperBound > 0 else { return 0 }
-        return Double.random(in: range, using: &generator) / max(tempo, 0.1)
+        return Double.random(in: range, using: &generator) / pace
     }
+
+    /// `tempo` as played: at least 0.1; 1 when it isn't a number.
+    var pace: Double { tempo.isFinite ? max(tempo, 0.1) : 1 }
 
     /// The default style: it climbs out, at normal speed.
     public static let standard = FigureStyle()

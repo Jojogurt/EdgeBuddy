@@ -48,6 +48,9 @@ struct PeekingFigureView: View {
     /// Hidden with nowhere to come out right now (a scroll in progress or no
     /// anchor fully on screen) — a scroll stop or new anchors resume it.
     @State private var isParked = false
+    /// Its card went away during a scroll: unlike the very first entrance, it
+    /// waits for that scroll to end before coming out again.
+    @State private var waitsForScrollEnd = false
     /// The pose holds still — the animation clock stops (`stillWindows`).
     @State private var isStill = false
     /// Waiting out `FigureStyle.appearDelay` before the first entrance.
@@ -102,9 +105,10 @@ struct PeekingFigureView: View {
                         // Sides are drawn at the trailing edge; leading mirrors it.
                         .scaleEffect(x: (place.edge == .leading) != figure.isMirrored ? -1 : 1, y: 1)
                         .onTapGesture { tapped() }
-                        // Only the figure itself takes taps, and only once it is
-                        // out — never the content it covers.
-                        .allowsHitTesting(figure.isOut)
+                        // Only the figure's own box takes taps, and only while a
+                        // tap does something: out from behind the card, not
+                        // pinned, motion allowed. Else they reach the content.
+                        .allowsHitTesting(figure.isOut && tapResponse != .ignore)
                         .position(x: frame.midX, y: frame.midY)
                         .clipShape(FigureRegionClip(rect: visible))
                 }
@@ -165,9 +169,13 @@ struct PeekingFigureView: View {
             if !waiting, isPending, startDate == nil {
                 isPending = false
                 resume()
+            } else if !waiting, isParked, !isPinned {
+                // Parked by a scroll that ended during the wait.
+                comeOut()
             }
         }
         .onChange(of: isScrolling) { _, scrolling in
+            if !scrolling { waitsForScrollEnd = false }
             // A scroll ends a run: the action playing finishes, then it leaves.
             if scrolling { chainLeft = 0 }
             if !scrolling, isParked, !isWaiting { comeOut() }
@@ -190,6 +198,7 @@ struct PeekingFigureView: View {
                 isParked = false
                 isPending = false
                 playID += 1
+                waitsForScrollEnd = isScrolling
                 appear()
             } else if isParked, !isWaiting {
                 comeOut()
@@ -199,6 +208,11 @@ struct PeekingFigureView: View {
         // into view): neither the anchors nor the viewports change then.
         .onChange(of: pendingPinFrame) { _, frame in
             if frame != nil, !isPinned, pin != nil { _ = showPin() }
+        }
+        // Parked for want of a fitting card: one may have grown or moved into
+        // view without a scroll (content loading, a row expanding).
+        .onChange(of: parkedSignature) { _, signature in
+            if signature != nil, !isWaiting, !isPinned { comeOut() }
         }
         .onChange(of: viewportSignature) {
             // Laid out for real (the first pass can be empty), or resized.
@@ -220,9 +234,10 @@ struct PeekingFigureView: View {
                 resume()
             }
         }
-        .onChange(of: idleMotionEnabled) { _, enabled in
-            // Idle motion back on (foreground, Low Power off): pick the loop up.
-            if enabled, !isPinned, canLoop, hasPlayed, startDate == nil, !isWaiting { resume() }
+        .onChange(of: canLoop) { _, allowed in
+            // Looping allowed again (foreground, Low Power off, `loops` turned
+            // on): pick the loop up.
+            if allowed, !isPinned, hasPlayed, startDate == nil, !isWaiting { resume() }
         }
         .task(id: playID) {
             guard let start = startDate else { return }
@@ -338,6 +353,20 @@ struct PeekingFigureView: View {
     private var anchorSignature: Int {
         var hasher = Hasher()
         for anchor in anchors { hasher.combine(anchor.id) }
+        return hasher.finalize()
+    }
+
+    /// Changes whenever a card moves or resizes while the figure is parked and
+    /// nothing scrolls; nil otherwise, so it costs nothing per scroll frame.
+    private var parkedSignature: Int? {
+        guard isParked, !isScrolling else { return nil }
+        var hasher = Hasher()
+        for anchor in anchors {
+            hasher.combine(anchor.rect.minX)
+            hasher.combine(anchor.rect.minY)
+            hasher.combine(anchor.rect.width)
+            hasher.combine(anchor.rect.height)
+        }
         return hasher.finalize()
     }
 
@@ -501,12 +530,17 @@ struct PeekingFigureView: View {
         FigureEdge.allCases.first { edges.contains($0.member) } ?? .top
     }
 
+    /// What a tap does right now.
+    private var tapResponse: FigureTap.Response {
+        FigureTap.response(reduceMotion: reduceMotion, isWaiting: isWaiting, isPinned: isPinned)
+    }
+
     /// Duck behind the card, come out elsewhere (maybe on another card or
     /// edge), play a new action. While the stage waits it still ducks and
     /// comes out again, resting on a top, and carries on after the wait
     /// (`FigureTap`).
     private func tapped() {
-        switch FigureTap.response(reduceMotion: reduceMotion, isWaiting: isWaiting, isPinned: isPinned) {
+        switch tapResponse {
         case .ignore:
             return
         case .relocate:
@@ -597,7 +631,7 @@ struct PeekingFigureView: View {
         // first entrance's delay: nothing to do.
         guard isHidden, !isDelayingEntrance else { return }
         let resting = lowPowerMode || override == FigureRest.name
-        guard !isScrolling || !hasPlayed, pick(excluding: anchorID, resting: resting) != nil else {
+        guard !isScrolling || (!hasPlayed && !waitsForScrollEnd), pick(excluding: anchorID, resting: resting) != nil else {
             isParked = true
             return
         }
