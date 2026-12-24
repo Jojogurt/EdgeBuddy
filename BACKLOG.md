@@ -19,6 +19,12 @@ Decisions:
   never overshoots a pose. Holds and hit poses don't flow, so they stay crisp.
 - `Keyframe.flight`: the body's height is a parabola in the air.
 - `FigureEdgePoses.standing(_:)`: feet planted by IK, hips lowered as far as the lean needs.
+- Second pass, after Karol's review ("nobody gets into a handstand like that", "what is this
+  march"): smoother curves did not fix wrong choreography. Movements people make forward and back
+  (march, handstand, swing) are now in profile (`FigureSidePoses.swift`), built from how the
+  movement is really done; the run got a new stride; `FigureJoints.foldL/R` foreshorten a leg whose
+  knee points at the viewer. Rule for new actions: pick the side it reads best from, then look at a
+  large film strip, not only at metrics.
 - Unchanged on purpose: the loader (`RunningFigure`), the `.spring` entrance, the flag, the side
   climb, and the rest (breathing would keep the clock running).
 - Android parity fixtures (Phase 7) must be exported after this lands: poses and lengths changed.

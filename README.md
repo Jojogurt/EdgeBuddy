@@ -13,14 +13,14 @@ behind a card you mark, plays a short random action, goes back and comes out
 somewhere else:
 
 - **top edge** - stands on it: rests, waves, does jumping jacks, stretches,
-  marches, inches along it like a caterpillar (worm walk), cartwheels into a
+  marches, inches along it like a caterpillar (worm walk), kicks up into a
   handstand, runs along the edge, takes a nap lying on its side along the edge
   (Z glyphs rising beside the head), or slips off the edge as on a banana
   peel, catches it with both hands and climbs back up; on a card that asks for it, celebrates like
   a winner on the podium: hops with both arms up in a V, shakes a bottle of
   champagne until it goes off to each side, or strikes bodybuilder poses (see
   [Actions per anchor](#actions-per-anchor));
-- **bottom edge** - hangs under it (wide grip): swings like a pendulum, pulls
+- **bottom edge** - hangs under it (wide grip): swings back and forth, pulls
   itself up;
 - **leading / trailing edge** - reaches around the card's edge and plays
   beside it, outside its edge, holding on: does a human flag (hands wide apart on the edge, body held out flat), climbs up the

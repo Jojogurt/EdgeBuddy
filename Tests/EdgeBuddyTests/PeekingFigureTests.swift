@@ -12,9 +12,9 @@ struct PeekingFigureTests {
         (.wave, 2.1),
         (.jumpingJacks, 2.7),
         (.sideStretch, 3.62),
-        (.march, 2.95),
+        (.march, 3.0),
         (.wormWalk, 4.68),
-        (.handstand, 4.38),
+        (.handstand, 5.02),
         (.nap, 12.04),
         (.slip, 4.8),
         (.celebrate, 3.22),
@@ -511,10 +511,19 @@ struct PeekingFigureTests {
         let hang = FigureSkeleton(FigureEdgePoses.hang)
         let grips = [hang.armL[2], hang.armR[2]]
         #expect(abs(grips[0].y - (FigureEdgePoses.bottomEdgeY + 1.6)) < 0.5)
-        for pose in [FigureEdgePoses.pullMid, FigureEdgePoses.pullTop, FigureEdgePoses.swingLeft, FigureEdgePoses.swingRight] {
+        for pose in [FigureEdgePoses.pullMid, FigureEdgePoses.pullTop] {
             let s = FigureSkeleton(pose)
             #expect(distance(s.armL[2], grips[0]) < 0.6)
             #expect(distance(s.armR[2], grips[1]) < 0.6)
+        }
+        // Swinging it hangs sideways, the hands closer together, one spot for the whole swing.
+        let swing = FigureSkeleton(FigureEdgePoses.swingHang)
+        let timeline = FigureTimeline(action: .swing, entrance: nil, reduceMotion: false, edge: .bottom)
+        for time in samples(timeline) {
+            let s = FigureSkeleton(timeline.joints(at: time))
+            #expect(min(abs(s.armL[2].y - grips[0].y), abs(s.armR[2].y - grips[1].y)) < 0.6, "lets go at \(time)")
+            guard let (_, b) = segment(timeline, at: time), b.limbs == FigureEdgePoses.swingGrips else { continue }
+            #expect(distance(s.armL[2], swing.armL[2]) < 0.6 && distance(s.armR[2], swing.armR[2]) < 0.6, "at \(time)")
         }
     }
 
@@ -750,7 +759,7 @@ struct PeekingFigureTests {
         }
     }
 
-    @Test("Bottom: bent arms always bend outward — a wide-grip hang, swing and pull-up")
+    @Test("Bottom: bent arms always bend outward — a wide-grip hang and pull-up")
     func bottomElbowsOutward() {
         var variation = FigureVariation.standard
         variation.exit = .climb
@@ -762,7 +771,7 @@ struct PeekingFigureTests {
             return elbow.x - (shoulder.x + (hand.x - shoulder.x) * t)
         }
         var bentSamples = 0
-        for action in [FigureAction.rest, .swing, .pullUp] {
+        for action in [FigureAction.rest, .pullUp] {
             let timeline = FigureTimeline(
                 action: action, entrance: .climb, reduceMotion: false, edge: .bottom, variation: variation
             )
@@ -779,7 +788,7 @@ struct PeekingFigureTests {
             }
         }
         #expect(bentSamples > 20)
-        for pose in [FigureEdgePoses.pullMid, FigureEdgePoses.pullTop, FigureEdgePoses.swingLeft, FigureEdgePoses.swingRight] {
+        for pose in [FigureEdgePoses.pullMid, FigureEdgePoses.pullTop] {
             let s = FigureSkeleton(pose)
             #expect(rightOfLine(s.armL) <= 0.01 && rightOfLine(s.armR) >= -0.01)
         }
@@ -936,7 +945,8 @@ struct PeekingFigureTests {
     }
 
     @Test("Worm walk, handstand and celebrations stay inside the top's box, never below the edge", arguments: [
-        FigureAction.wormWalk, .handstand, .celebrate, .champagne, .flex,
+        FigureAction.wormWalk, .handstand, .celebrate, .champagne, .flex, .wave, .jumpingJacks, .sideStretch, .march,
+        .run, .nap,
     ])
     func topFloorWorkInBox(action: FigureAction) {
         for repeats in FigureVariation.repeatRange(action) {
@@ -951,6 +961,22 @@ struct PeekingFigureTests {
                     #expect(box.minX >= -0.3 && box.maxX <= FigureSkeleton.peekBox.width + 0.3, "x \(box) at \(time)")
                     #expect(box.minY >= 0 && box.maxY <= FigureSkeleton.edgeY + 0.3, "y \(box) at \(time)")
                 }
+            }
+        }
+    }
+
+    @Test("Bottom: the swing and the pull-up stay inside the box, either way round", arguments: [
+        FigureAction.swing, .pullUp,
+    ])
+    func hangingInBox(action: FigureAction) {
+        let box = PeekingFigureMetrics.hangBox
+        let timeline = FigureTimeline(action: action, entrance: nil, reduceMotion: false, edge: .bottom)
+        for time in samples(timeline) {
+            let joints = timeline.joints(at: time)
+            let mirrored = joints.with { $0.facing = 1 - 2 * $0.profile; $0.x *= $0.facing }
+            for body in [extent(joints), extent(mirrored)] {
+                #expect(body.minX >= box.minX - 0.3 && body.maxX <= box.maxX + 0.3, "x \(body) at \(time)")
+                #expect(body.maxY <= box.maxY + 0.3, "y \(body) at \(time)")
             }
         }
     }
