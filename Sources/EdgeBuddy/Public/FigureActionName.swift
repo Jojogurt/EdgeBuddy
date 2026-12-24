@@ -41,12 +41,12 @@ public struct FigureActionName: RawRepresentable, Hashable, Sendable, Expressibl
     public static let jumpingJacks = Self(FigureAction.jumpingJacks)
     /// Top: a side bend, arms up.
     public static let sideStretch = Self(FigureAction.sideStretch)
-    /// Top: marching in place.
+    /// Top: marching in place, seen from the side.
     public static let march = Self(FigureAction.march)
     /// Top: lies down on the edge and inches along it like a caterpillar
     /// (needs room along the top).
     public static let wormWalk = Self(FigureAction.wormWalk)
-    /// Top: cartwheels into a handstand.
+    /// Top: kicks up into a handstand.
     public static let handstand = Self(FigureAction.handstand)
     /// Top: runs along the edge toward the wider side, as far as its steps
     /// carry it (whole cycles that fit).

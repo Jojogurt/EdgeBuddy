@@ -10,14 +10,22 @@ change in minor releases.
   - It moves on through its poses instead of stopping in each one, and still stops crisply where a
     pose is meant to be held.
   - Jumps (`.jumpingJacks`, `.celebrate`) push off, fly in an arc and land in the knees.
-  - Standing feet stay planted on the edge and the weight shifts over them (`.march`, `.wave`,
-    `.sideStretch`); the `.flex` stances change by stepping instead of sliding.
-  - `.swing` is a pendulum: a push, fast through the bottom, slow at the ends, dying down.
-  - `.run` sinks into the knees, picks up speed over its first step and brakes after the last.
-  - `.handstand` kicks up from one leg and wobbles less each time; `.nap` and `.wormWalk` get
-    down on one knee at a time; `.champagne` kicks back as it goes off.
+  - `.march` is seen from the side: the knee comes up level with the hip, the opposite arm swings
+    forward, the standing foot stays planted.
+  - `.handstand` kicks up the way people do, seen from the side: arms up, a long step, hands down on
+    straight arms, one leg swings up and the other follows; it comes down the same way.
+  - `.swing` hangs sideways and swings like on a bar: legs drawn back, swept through, thrown up ahead.
+  - `.run` has a new stride: it pushes off with a stretched leg, the other knee drives up; it picks
+    up speed over the first step and brakes after the last.
+  - `.wave` waves from the elbow, the upper arm still; `.sideStretch` reaches over the head.
+  - Seen from the front, bent knees point at the viewer (the leg gets shorter) instead of sticking
+    out sideways (`.jumpingJacks`, `.celebrate`, `.flex`).
+  - Standing feet stay planted on the edge and the weight shifts over them; the `.flex` stances
+    change by stepping instead of sliding.
+  - `.nap` and `.wormWalk` get down on one knee at a time; `.champagne` kicks back as it goes off.
   - The climb out steps onto the edge with one foot and stands up on it, without floating above it.
-  - Some actions last a little longer (`.jumpingJacks`, `.celebrate`, `.swing`, `.run`, `.nap`).
+  - Some actions last a little longer (`.handstand` 5 s, `.jumpingJacks`, `.celebrate`, `.swing`,
+    `.run`, `.nap`).
 - Fixed: turning `loops` on, or Low Power Mode off with `figureMotionEnabled(true)`, while the
   figure stood still did not start the loop again.
 - Fixed: the figure could stay hidden after `isWaiting` ended if a scroll had parked it, or when a

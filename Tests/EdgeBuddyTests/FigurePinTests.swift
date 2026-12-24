@@ -185,7 +185,7 @@ struct FigurePinTests {
 
     @Test("Freezes at the pose's hold frame", arguments: [
         (FigurePose.handstand, FigureEdges.top, FigureEdgePoses.handstand),
-        (.swing, .bottom, FigureEdgePoses.swingLeft),
+        (.swing, .bottom, FigureEdgePoses.swingFront(1)),
         (.pullUp, .bottom, FigureEdgePoses.pullTop),
         (.flag, .trailing, FigureEdgePoses.flagA),
         (.flag, .leading, FigureEdgePoses.flagA),
@@ -208,10 +208,10 @@ struct FigurePinTests {
             let play = try #require(resolve(FigurePin(anchor: "hero", pose: pose)))
             return try #require(play.timeline.joints(at: play.holdTime))
         }
-        #expect(try held(.wave).armR == 148)
+        #expect(try held(.wave).armR == 104)
         #expect(try held(.jumpingJacks).armL == -150)
         #expect(try held(.sideStretch).lean == -18)
-        #expect(try held(.march).legL == -60)
+        #expect(try held(.march) == FigureEdgePoses.marchNear)
         #expect(try held(.celebrate) == FigureEdgePoses.celebrateVictory)
         #expect(try held(.champagne) == FigureEdgePoses.champagneRight)
         #expect(try held(.flex) == FigureEdgePoses.flexDoubleBiceps)
