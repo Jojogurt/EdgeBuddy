@@ -7,18 +7,17 @@ struct PeekingFigureTests {
     private let entrance = 0.66
     private let edge = Double(FigureSkeleton.edgeY)
 
-    @Test("Action lengths match the canvas", arguments: [
+    @Test("Action lengths", arguments: [
         (FigureAction.rest, 0.48),
         (.wave, 2.1),
-        (.jumpingJacks, 2.36),
+        (.jumpingJacks, 2.7),
         (.sideStretch, 3.62),
         (.march, 2.95),
-        (.wormWalk, 4.48),
-        (.handstand, 4.16),
-        (.run, 3.16),
-        (.nap, 11.42),
-        (.slip, 4.83),
-        (.celebrate, 2.78),
+        (.wormWalk, 4.68),
+        (.handstand, 4.38),
+        (.nap, 12.04),
+        (.slip, 4.8),
+        (.celebrate, 3.22),
         (.champagne, 5.55),
         (.flex, 5.82),
     ])
@@ -104,8 +103,12 @@ struct PeekingFigureTests {
     func runTimeline() throws {
         let run = FigureTimeline(action: .run, entrance: nil, reduceMotion: false)
         let window = try #require(run.walkWindow)
-        #expect(abs(window.lowerBound - 0.22) < 1e-9)
-        #expect(abs(window.upperBound - (0.22 + 4 * 0.66)) < 1e-9)
+        // Turns and sinks into the knees first, brakes after the last stride.
+        #expect(abs(window.lowerBound - 0.38) < 1e-9)
+        #expect(abs(run.duration - window.upperBound - 0.51) < 1e-9)
+        // Four cycles, a little longer than at full pace: it speeds up and slows down.
+        let strides = window.upperBound - window.lowerBound
+        #expect(strides > 4 * FigureJoints.runCycle && strides < 4.5 * FigureJoints.runCycle)
         #expect(run.joints(at: 0.11).profile > 0 && run.joints(at: 0.11).profile < 1)
         #expect(run.joints(at: 1).profile == 1)
         #expect(run.joints(at: run.duration).profile == 0)
@@ -245,9 +248,9 @@ struct PeekingFigureTests {
     func walkWindow() throws {
         let worm = FigureTimeline(action: .wormWalk, entrance: .spring, reduceMotion: false)
         let window = try #require(worm.walkWindow)
-        // Get down (1.1 s), the first arch (0.38 s); get up (1.1 s).
-        #expect(abs(window.lowerBound - (0.66 + 1.1 + 0.38)) < 1e-9)
-        #expect(abs(window.upperBound - (worm.duration - 1.1)) < 1e-9)
+        // Get down (1.2 s), the first arch (0.38 s); get up (1.2 s).
+        #expect(abs(window.lowerBound - (0.66 + 1.2 + 0.38)) < 1e-9)
+        #expect(abs(window.upperBound - (worm.duration - 1.2)) < 1e-9)
         #expect(abs(try #require(worm.walkDistance) - 3 * FigureEdgePoses.wormStride) < 1e-9)
         #expect(FigureTimeline.travel(.wormWalk, repeats: 3) == worm.walkDistance)
         #expect(worm.walkProgress(at: 0) == 0)
@@ -314,8 +317,8 @@ struct PeekingFigureTests {
     }
 
     @Test("Repeat count changes the action's beats", arguments: [
-        (FigureAction.wave, 0.4), (.jumpingJacks, 0.6), (.march, 0.8), (.wormWalk, 0.76), (.handstand, 0.64),
-        (.run, 0.66), (.rest, 0.48), (.sideStretch, 2.9), (.celebrate, 0.38),
+        (FigureAction.wave, 0.4), (.jumpingJacks, 0.72), (.march, 0.8), (.wormWalk, 0.76), (.handstand, 0.64),
+        (.run, 0.66), (.rest, 0.48), (.sideStretch, 2.9), (.celebrate, 0.52),
         (.champagne, 3.86), (.flex, 3.52), (.nap, 2.4), (.slip, 0.45),
     ])
     func repeatCount(action: FigureAction, beat: Double) {

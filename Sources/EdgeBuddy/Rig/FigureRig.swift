@@ -354,10 +354,20 @@ struct FigureJoints: Equatable, Sendable {
         let r = leg(near), l = leg(far)
         let swing = cos(2 * .pi * phase)
         return FigureJoints(
-            armL: 46 * swing, elbowL: 88, armR: -46 * swing, elbowR: 88,
+            armL: 46 * swing, elbowL: 86 + 14 * swing, armR: -46 * swing, elbowR: 86 - 14 * swing,
             legL: l.leg, kneeL: l.knee, legR: r.leg, kneeR: r.knee,
             lean: 10, y: FigureEdgePoses.groundY - 70 - height, tilt: 0, profile: 1, facing: 1
         )
+    }
+
+    /// The run's speed at `phase` of a run of `cycles`, 1 = full: the first
+    /// step pushes off from a slow start, the last one slows down.
+    static func edgeRunPace(phase: Double, of cycles: Double) -> Double {
+        func smooth(_ x: Double) -> Double {
+            let x = min(max(x, 0), 1)
+            return x * x * (3 - 2 * x)
+        }
+        return min(0.5 + 0.5 * smooth(phase / edgeRunStance), 1 - 0.3 * smooth((phase - cycles + 0.5) / edgeRunStance))
     }
 
     /// A copy with some joints changed.
@@ -369,16 +379,20 @@ struct FigureJoints: Equatable, Sendable {
 
     /// Linear blend of every joint, `t` in 0…1 (may overshoot for back-out).
     func interpolated(to other: FigureJoints, _ t: Double) -> FigureJoints {
-        func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
-        return FigureJoints(
-            armL: mix(armL, other.armL), elbowL: mix(elbowL, other.elbowL),
-            armR: mix(armR, other.armR), elbowR: mix(elbowR, other.elbowR),
-            legL: mix(legL, other.legL), kneeL: mix(kneeL, other.kneeL),
-            legR: mix(legR, other.legR), kneeR: mix(kneeR, other.kneeR),
-            lean: mix(lean, other.lean), y: mix(y, other.y), tilt: mix(tilt, other.tilt),
-            profile: mix(profile, other.profile), facing: mix(facing, other.facing), x: mix(x, other.x),
-            bottle: mix(bottle, other.bottle), bottleAngle: mix(bottleAngle, other.bottleAngle),
-            spray: mix(spray, other.spray), flex: mix(flex, other.flex)
+        zipped(other) { $0 + ($1 - $0) * t }
+    }
+
+    /// Every joint of the two poses combined by `f`.
+    func zipped(_ other: FigureJoints, _ f: (Double, Double) -> Double) -> FigureJoints {
+        FigureJoints(
+            armL: f(armL, other.armL), elbowL: f(elbowL, other.elbowL),
+            armR: f(armR, other.armR), elbowR: f(elbowR, other.elbowR),
+            legL: f(legL, other.legL), kneeL: f(kneeL, other.kneeL),
+            legR: f(legR, other.legR), kneeR: f(kneeR, other.kneeR),
+            lean: f(lean, other.lean), y: f(y, other.y), tilt: f(tilt, other.tilt),
+            profile: f(profile, other.profile), facing: f(facing, other.facing), x: f(x, other.x),
+            bottle: f(bottle, other.bottle), bottleAngle: f(bottleAngle, other.bottleAngle),
+            spray: f(spray, other.spray), flex: f(flex, other.flex)
         )
     }
 }
@@ -571,8 +585,10 @@ enum FigureEdgePoses {
     }
     static let pullMid = gripping(rest.with {
         $0.armL = -165; $0.armR = 165
-        $0.legL = -4; $0.kneeL = 8; $0.legR = 4; $0.kneeR = -8; $0.y = -4
+        $0.legL = -4; $0.kneeL = 8; $0.legR = 4; $0.kneeR = -8; $0.y = -4.6
     })
+    /// Gathering for the pull: the feet draw up a little, the head comes back.
+    static let pullDead = hang.with { $0.legL = -8; $0.kneeL = 14; $0.legR = 8; $0.kneeR = -14; $0.tilt = -4 }
     /// Pulled up, the head at the edge, knees drawn up, elbows out.
     static let pullTop = gripping(rest.with {
         $0.armL = -155; $0.armR = 155
@@ -580,17 +596,41 @@ enum FigureEdgePoses {
     })
     /// Fully behind the card, above its bottom edge.
     static let hangHidden = pullTop.with { $0.y = -96 }
-    /// The pendulum's ends: the body turns around the hands, legs lag.
-    static let swingRight = gripping(rest.with {
-        $0.armL = -172; $0.armR = 170
-        $0.legL = 15; $0.kneeL = -8.4; $0.legR = 21; $0.kneeR = -8.4
-        $0.lean = -11; $0.x = 9.2; $0.y = -2.9; $0.tilt = -3.3
-    })
-    static let swingLeft = gripping(rest.with {
-        $0.armL = -170; $0.armR = 172
-        $0.legL = -21; $0.kneeL = 8.4; $0.legR = -15; $0.kneeR = 8.4
-        $0.lean = 11; $0.x = -9.2; $0.y = -2.9; $0.tilt = 3.3
-    })
+    /// Swinging on its hands: the arms at `angle` (+ = the body to the
+    /// right), the body hanging from the shoulders at `body`, the legs at
+    /// `legs`, the knees giving by `knees`. As low as the longer arm reaches,
+    /// so the body rides up toward the ends of the arc.
+    static func swinging(_ angle: Double, body: Double, legs: Double, knees: Double) -> FigureJoints {
+        func pose(_ drop: Double) -> FigureJoints {
+            let arms = angle * .pi / 180, torso = body * .pi / 180
+            return rest.with {
+                $0.armL = -168; $0.armR = 168; $0.lean = -body; $0.tilt = body * 0.3
+                $0.x = (gripL.x + gripR.x) / 2 + drop * sin(arms) + 22 * sin(torso) - 50
+                $0.y = (gripL.y + gripR.y) / 2 + drop * cos(arms) + 22 * cos(torso) - 70
+                $0.legL = legs - 3; $0.legR = legs + 3; $0.kneeL = knees; $0.kneeR = knees
+            }
+        }
+        func reaches(_ pose: FigureJoints) -> Bool {
+            let s = FigureSkeleton(pose), arm = FigureSkeleton.upperArm + FigureSkeleton.forearm
+            return hypot(s.armL[0].x - gripL.x, s.armL[0].y - gripL.y) <= arm
+                && hypot(s.armR[0].x - gripR.x, s.armR[0].y - gripR.y) <= arm
+        }
+        var low = 20.0, high = 30.0
+        for _ in 0..<30 {
+            let middle = (low + high) / 2
+            if reaches(pose(middle)) { low = middle } else { high = middle }
+        }
+        return gripping(pose(low))
+    }
+    /// The pendulum's ends: straight arms, the feet thrown on past the body.
+    static let swingRight = swinging(17, body: 10, legs: 20, knees: -7)
+    static let swingLeft = swinging(-17, body: -10, legs: -20, knees: 7)
+    /// Through the bottom of the arc, heading left or right, the legs trailing.
+    static let swingThroughLeft = swinging(0, body: 2, legs: 8, knees: 5)
+    static let swingThroughRight = swinging(0, body: -2, legs: -8, knees: -5)
+    /// The first push that gets it going, and the last swing dying down.
+    static let swingPush = swinging(-6, body: -4, legs: -13, knees: 9)
+    static let swingFade = swinging(-7, body: -4, legs: -9, knees: 2)
     /// Hands on the grips under the bottom edge, elbows bending outward
     /// whenever the arms bend (`gripping`).
     static let hangGrips = LimbPaths(armL: LimbPath(bend: -1), armR: LimbPath(bend: 1))
@@ -779,6 +819,18 @@ enum FigureEdgePoses {
         // Knees a hair above the edge: they stay clear of it while the legs stretch out.
         $0.lean = 8; $0.x = -6; $0.y = groundY - FigureSkeleton.thigh - 70 - 1
     }.placing(legL: wormKnees, legR: wormKnees)
+    /// Down on one knee: the far knee on the edge, the near foot still
+    /// planted in front. Getting down and up goes through it, one leg at a time.
+    static let wormHalfKneel = wormKneel.with {
+        $0.armL = 14; $0.elbowL = 20; $0.armR = 30; $0.elbowR = 30; $0.lean = 10; $0.legR = 90; $0.kneeR = -90
+    }.placing(.legR, at: CGPoint(x: 58, y: groundY), bend: -1)
+    /// Standing to one knee (and back): the far foot steps back, the near
+    /// one stays.
+    static let wormStepBack = LimbPaths(
+        legL: LimbPath(lift: CGVector(dx: 0, dy: -4), bend: -1), legR: LimbPath(bend: -1)
+    )
+    /// One knee to both (and back): the near leg follows.
+    static let wormStepIn = LimbPaths(legL: .held, legR: LimbPath(lift: CGVector(dx: 0, dy: -3), bend: -1))
     /// On hands and knees.
     static let wormCrawl = wormKneel.with { $0.lean = 66; $0.elbowL = -10; $0.elbowR = -10; $0.tilt = 0 }
         .placing(armL: CGPoint(x: 74, y: groundY), armR: CGPoint(x: 74, y: groundY))
@@ -796,8 +848,6 @@ enum FigureEdgePoses {
             armL: CGPoint(x: wormHandX, y: groundY), armR: CGPoint(x: wormHandX, y: groundY),
             legL: CGPoint(x: wormFootX + wormStride, y: groundY), legR: CGPoint(x: wormFootX + wormStride, y: groundY)
         )
-    /// Standing to kneeling (and back): the feet step back along the edge.
-    static let wormStepBack = LimbPaths(legL: .lifted(0, -5), legR: .lifted(0, -5))
     /// Hands and knees to lying flat (and back): the legs swing out behind,
     /// knees clear of the edge, the hands reach forward.
     static let wormStretch = LimbPaths(
@@ -815,19 +865,27 @@ enum FigureEdgePoses {
     /// Arms straight up, ready to go over.
     static let handstandReach = rest.with { $0.armL = -165; $0.elbowL = -10; $0.armR = 165; $0.elbowR = 10 }
     /// Half a cartwheel: torso flat to the right, hands down on the edge,
-    /// the left foot still on it, the right leg swinging over.
+    /// the right foot still on it under the body, the left leg swinging over.
     static let handstandCartwheel = rest.with {
         $0.armL = -250; $0.elbowL = -10; $0.armR = 72; $0.elbowR = -30
-        $0.legL = -45; $0.kneeL = 10; $0.legR = -140; $0.kneeR = 0
-        $0.lean = 90; $0.x = -5; $0.y = 13; $0.tilt = -10
-    }.placing(armL: handstandGripL, armR: handstandGripR, legL: CGPoint(x: 18, y: groundY))
-    /// Into the cartwheel and out of it: the left foot steps out along the
-    /// edge, the right one leaves it straight for the air (and back).
-    static let handstandLunge = LimbPaths(legL: .lifted(0, -6), legR: .held)
+        $0.legL = -118; $0.kneeL = 6; $0.legR = 0; $0.kneeR = -40
+        $0.lean = 90; $0.x = -4; $0.y = 12.5; $0.tilt = -10
+    }.placing(armL: handstandGripL, armR: handstandGripR, legR: CGPoint(x: 44, y: groundY))
+    /// Stepping out into the cartwheel: feet wide apart on the edge, the
+    /// body tipping over to the right, the arms leading it down.
+    static let handstandLunge = standing(rest.with {
+        $0.armL = -175; $0.elbowL = -8; $0.armR = 160; $0.elbowR = 6; $0.lean = 44; $0.x = -5; $0.tilt = -8
+    }, left: 26, right: 50, dip: 4)
+    /// Into the lunge (and out of it): the left foot steps out along the
+    /// edge, the other stays.
+    static let handstandStep = LimbPaths(legL: LimbPath(lift: CGVector(dx: 0, dy: -6), bend: 1), legR: LimbPath(bend: -1))
+    /// Onto the hands (and off them): the right foot still planted, the left
+    /// leg swings up behind (and back down).
+    static let handstandOver = LimbPaths(legR: LimbPath(bend: -1))
     /// Legs kicking over the top.
     static let handstandKick = rest.with {
         $0.armL = -200; $0.elbowL = -5; $0.armR = 120; $0.elbowR = -5
-        $0.legL = -120; $0.legR = -165; $0.lean = 140; $0.x = 10; $0.y = -8
+        $0.legL = -168; $0.legR = -112; $0.kneeR = -14; $0.lean = 140; $0.x = 10; $0.y = -8
     }.placing(armL: handstandGripL, armR: handstandGripR)
     /// Upside down on straight arms over the grips, legs up, a little apart.
     static let handstand = rest.with {
@@ -839,6 +897,10 @@ enum FigureEdgePoses {
         .placing(armL: handstandGripL, armR: handstandGripR)
     static let handstandWobbleR = handstand.with { $0.lean = 185; $0.legL = -179; $0.legR = -190 }
         .placing(armL: handstandGripL, armR: handstandGripR)
+    /// `wobble` with only `share` of its tip: the balance settling.
+    static func handstandWobble(_ wobble: FigureJoints, _ share: Double) -> FigureJoints {
+        handstand.interpolated(to: wobble, share).placing(armL: handstandGripL, armR: handstandGripR)
+    }
 
     /// `pose` lowered so its bent legs still end on the edge like the rest's
     /// (the legs mirror each other; the `L` one sets the drop).
@@ -850,27 +912,61 @@ enum FigureEdgePoses {
         return pose.with { $0.y = reach(rest.legL, rest.kneeL) - reach(pose.legL, pose.kneeL) }
     }
 
+    /// Where the standing feet are at rest.
+    static let footL = FigureSkeleton(rest).end(of: .legL)
+    static let footR = FigureSkeleton(rest).end(of: .legR)
+
+    /// `pose` (seen from the front) standing with its feet at `left` and
+    /// `right` on the edge (grid x, the rest's own by default) and the hip as
+    /// high as the legs allow, less `dip`: the knees give under the weight,
+    /// wherever `x` and `lean` have shifted it, and the feet don't move.
+    /// `on` one leg only that one is planted, the other keeps its angles.
+    static func standing(
+        _ pose: FigureJoints, on leg: FigureLimb? = nil, left: Double = footL.x, right: Double = footR.x,
+        dip: Double = 0
+    ) -> FigureJoints {
+        let hips = FigureSkeleton(pose)
+        func height(_ hip: CGPoint, _ foot: Double) -> Double {
+            let reach = FigureSkeleton.thigh + FigureSkeleton.shin
+            return (reach * reach - (foot - hip.x) * (foot - hip.x)).squareRoot()
+        }
+        let onLeft = leg != .legR, onRight = leg != .legL
+        let top = min(
+            onLeft ? height(hips.legL[0], left) : .infinity, onRight ? height(hips.legR[0], right) : .infinity
+        )
+        var planted = pose.with { $0.y = footL.y - top - 70 + dip }
+        if onLeft { planted = planted.placing(.legL, at: CGPoint(x: left, y: footL.y), bend: 1) }
+        if onRight { planted = planted.placing(.legR, at: CGPoint(x: right, y: footR.y), bend: -1) }
+        return planted
+    }
+
     /// Winding up for the celebration's jump: knees bent out, arms swung down.
-    static let celebrateCrouch = planted(rest.with {
+    static let celebrateCrouch = standing(rest.with {
         $0.armL = -28; $0.elbowL = 18; $0.armR = 28; $0.elbowR = -18
-        $0.legL = -30; $0.kneeL = 44; $0.legR = 30; $0.kneeR = -44
-    })
+    }, dip: 7)
     /// Standing tall, both arms up in a V: the winner on the podium (the
     /// celebration's hold frame).
-    static let celebrateVictory = planted(rest.with {
-        $0.armL = -146; $0.elbowL = 10; $0.armR = 146; $0.elbowR = -10; $0.legL = -8; $0.legR = 8
+    static let celebrateVictory = standing(rest.with {
+        $0.armL = -146; $0.elbowL = 10; $0.armR = 146; $0.elbowR = -10
     })
+    /// Leaving the ground: the legs stretched out, the arms thrown up.
+    static let celebrateTakeoff = celebrateVictory.with {
+        $0.armL = -122; $0.elbowL = 8; $0.armR = 122; $0.elbowR = -8
+    }
     /// The top of a hop: arms stretched higher, knees tucked a little.
     static let celebrateAir = celebrateVictory.with {
-        $0.armL = -154; $0.elbowL = -2; $0.armR = 154; $0.elbowR = 2
+        $0.armL = -156; $0.elbowL = -2; $0.armR = 156; $0.elbowR = 2
         $0.legL = -14; $0.kneeL = 24; $0.legR = 14; $0.kneeR = -24
         $0.y = -13
     }
-    /// Landing in the V, the knees giving a little.
-    static let celebrateLand = planted(celebrateVictory.with {
-        $0.armL = -140; $0.elbowL = 16; $0.armR = 140; $0.elbowR = -16
-        $0.legL = -20; $0.kneeL = 30; $0.legR = 20; $0.kneeR = -30
-    })
+    /// Touching down, the legs reaching for the edge.
+    static let celebrateTouch = standing(celebrateVictory.with {
+        $0.armL = -150; $0.elbowL = 4; $0.armR = 150; $0.elbowR = -4
+    }, dip: 0.6)
+    /// Landing in the V: the knees take the fall, the arms sink after it.
+    static let celebrateLand = standing(celebrateVictory.with {
+        $0.armL = -132; $0.elbowL = 18; $0.armR = 132; $0.elbowR = -18
+    }, dip: 5)
     /// Feet planted on the edge while the knees bend or straighten.
     static let celebratePlant = LimbPaths(legL: LimbPath(bend: 1), legR: LimbPath(bend: -1))
 
@@ -945,8 +1041,9 @@ enum FigureEdgePoses {
             $0.armR = 12; $0.elbowR = 84; $0.armL = 30; $0.elbowL = 60
             $0.legL = -8; $0.legR = 16; $0.kneeR = -30; $0.flex = 1.2
         })
-        let wrist = FigureSkeleton(base).end(of: .armR)
+        let wrist = FigureSkeleton(base).end(of: .armR), toes = FigureSkeleton(base).end(of: .legR)
         return base.placing(.armL, at: CGPoint(x: wrist.x - 3 * facing, y: wrist.y + 1))
+            .placing(.legR, at: CGPoint(x: toes.x, y: footR.y))
     }
     /// One biceps: the left arm up and out, flexed, the right arm straight
     /// down by the side.
@@ -957,10 +1054,9 @@ enum FigureEdgePoses {
     /// Abdominals and thigh: hands behind the head, elbows up and out, one
     /// leg out in front.
     static let flexAbs: FigureJoints = {
-        let base = planted(rest.with {
-            $0.armL = -150; $0.elbowL = -110; $0.armR = 150; $0.elbowR = 110
-            $0.legL = -4; $0.legR = 20; $0.kneeR = -8; $0.flex = 0.7; $0.tilt = 3
-        })
+        let base = standing(rest.with {
+            $0.armL = -150; $0.elbowL = -110; $0.armR = 150; $0.elbowR = 110; $0.flex = 0.7; $0.tilt = 3
+        }, right: 61.5)
         let head = FigureSkeleton(base).head
         return base.placing(
             armL: CGPoint(x: head.x - 8, y: head.y), armR: CGPoint(x: head.x + 8, y: head.y)
@@ -975,6 +1071,29 @@ enum FigureEdgePoses {
     static let flexArmsDown = planted(rest.with {
         $0.armL = -24; $0.elbowL = -6; $0.armR = 24; $0.elbowR = 6; $0.legL = -10; $0.legR = 10
     })
+
+    // MARK: Top - the run's start and stop
+
+    /// Ready to go: turned sideways, sunk into the knees, leaning into it.
+    static let runReady = rest.with {
+        $0.armL = -34; $0.elbowL = 70; $0.armR = 36; $0.elbowR = 88
+        $0.lean = 17; $0.x = 1; $0.y = groundY - 70 - 27; $0.tilt = -4; $0.profile = 1
+    }
+    .placing(.legL, at: CGPoint(x: 56, y: groundY), bend: -1)
+    .placing(.legR, at: CGPoint(x: 43, y: groundY), bend: -1)
+    /// Braking: the front foot planted ahead, the body sinking back behind it.
+    static let runBrake = rest.with {
+        $0.armL = 40; $0.elbowL = 50; $0.armR = 22; $0.elbowR = 60
+        $0.lean = -9; $0.x = 4; $0.y = groundY - 70 - 28; $0.tilt = 6; $0.profile = 1
+    }
+    .placing(.legL, at: CGPoint(x: 48, y: groundY), bend: -1)
+    .placing(.legR, at: CGPoint(x: 50 + FigureJoints.edgeRunHalfStride, y: groundY), bend: -1)
+    /// A small step of each foot, in profile (the knees bend forward).
+    static let runShuffle = LimbPaths(
+        legL: LimbPath(lift: CGVector(dx: 0, dy: -3), bend: -1), legR: LimbPath(lift: CGVector(dx: 0, dy: -3), bend: -1)
+    )
+    /// The front foot holds, the other one catches up.
+    static let runPlant = LimbPaths(legL: LimbPath(lift: CGVector(dx: 0, dy: -3), bend: -1), legR: LimbPath(bend: -1))
 
     // MARK: Top - the nap
 
@@ -1007,6 +1126,16 @@ enum FigureEdgePoses {
     /// their spots on the edge in a straight line (the legs swing out by
     /// their angles, the feet brushing the edge).
     static let napHands = LimbPaths(armL: .natural, armR: .natural)
+    /// Lowering itself onto the side (and pushing up again): the weight on
+    /// the near arm, the legs sliding out along the edge.
+    static let napProp = wormCrawl.with { $0.lean = 58; $0.x = -7; $0.y += 3; $0.tilt = -6 }
+        .placing(.armR, at: CGPoint(x: 73, y: groundY), bend: 1)
+        .placing(.armL, at: CGPoint(x: 62, y: groundY), bend: 1)
+        .placing(.legL, at: CGPoint(x: 13, y: groundY), bend: -1)
+        .placing(.legR, at: CGPoint(x: 13, y: groundY), bend: -1)
+
+    /// `napHands` with the feet sliding along the edge too.
+    static let napLower = LimbPaths(armL: .natural, armR: .natural, legL: .natural, legR: .natural)
 
     // MARK: Top - the slip (its hang and climb back are the climb entrance's)
 
@@ -1025,7 +1154,7 @@ enum FigureEdgePoses {
     static let slipTip = rest.with {
         $0.armL = 150; $0.elbowL = 20; $0.armR = 175; $0.elbowR = 10
         $0.legL = 70; $0.kneeL = -22; $0.legR = 96; $0.kneeR = 0
-        $0.lean = -55; $0.y = 7; $0.tilt = -8; $0.profile = 1
+        $0.lean = -55; $0.y = 9.7; $0.tilt = -8; $0.profile = 1
     }
     /// Caught: hanging behind the card by both hands on the edge, still in
     /// profile (the climb entrance's hang).
@@ -1094,6 +1223,15 @@ struct FigureTimeline: Equatable, Sendable {
         /// How far the figure travels along the edge over the segment ending
         /// here, grid units (`walkDistance`).
         var travel: Double = 0
+        /// The figure moves on through this keyframe instead of stopping in
+        /// it (`FigureMotionCurve`).
+        var flows = false
+        /// The segment ending here is in the air: the body rises and falls
+        /// under gravity.
+        var flight = false
+        /// Every joint's speed at this keyframe, per second; nil = it stops.
+        /// Filled in by `FigureMotionCurve.resolved`.
+        var velocity: FigureJoints?
     }
 
     /// One segment of a built-in sequence (an entrance, an exit): its length
@@ -1103,6 +1241,8 @@ struct FigureTimeline: Equatable, Sendable {
         var joints: FigureJoints
         var easing: Easing = .inOut
         var limbs: LimbPaths = .none
+        /// Moves on through `joints` into the next step (`Keyframe.flows`).
+        var flows = false
     }
 
     let keyframes: [Keyframe]
@@ -1198,13 +1338,15 @@ struct FigureTimeline: Equatable, Sendable {
         var time = 0.0
         func at(
             _ dt: Double, _ joints: FigureJoints, _ easing: Easing = .inOut,
-            limbs: LimbPaths = .none, travel: Double = 0
+            limbs: LimbPaths = .none, travel: Double = 0, flows: Bool = false, flight: Bool = false
         ) {
             time += dt / pace
-            frames.append(Keyframe(time: time, joints: joints, easing: easing, limbs: limbs, travel: travel))
+            frames.append(Keyframe(
+                time: time, joints: joints, easing: easing, limbs: limbs, travel: travel, flows: flows, flight: flight
+            ))
         }
         func play(_ steps: [Step]) {
-            for step in steps { at(step.duration, step.joints, step.easing, limbs: step.limbs) }
+            for step in steps { at(step.duration, step.joints, step.easing, limbs: step.limbs, flows: step.flows) }
         }
         let rest = Self.restPose(edge)
         let poses = FigureEdgePoses.self
@@ -1263,7 +1405,9 @@ struct FigureTimeline: Equatable, Sendable {
             if before.isSide, let leaving = poses.route(leaving: start) {
                 // Mid-climb or mid-flag: back around the edge, hands last —
                 // quicker than the action's own exit.
-                for step in leaving.exit { at(step.duration * 0.6, step.joints, step.easing, limbs: step.limbs) }
+                for step in leaving.exit {
+                    at(step.duration * 0.6, step.joints, step.easing, limbs: step.limbs, flows: step.flows)
+                }
             } else {
                 at(Self.duckDuration, Self.duckPose(before), .in, limbs: before == .bottom ? FigureEdgePoses.hangGrips : .none)
             }
@@ -1293,17 +1437,31 @@ struct FigureTimeline: Equatable, Sendable {
             }
             signature = time
         case .swing:
-            at(0.42, poses.swingRight, limbs: poses.hangGrips)
-            for round in 0..<repeats {
-                at(0.56, poses.swingLeft, limbs: poses.hangGrips)
-                if round == 0 { signature = time }
-                at(0.56, poses.swingRight, limbs: poses.hangGrips)
+            // A push with the legs, then a pendulum: down through the bottom
+            // of the arc at full speed, slowing toward the ends, dying down.
+            func swing(_ dt: Double, _ pose: FigureJoints, flows: Bool = true) {
+                at(dt, pose, limbs: poses.hangGrips, flows: flows)
             }
-            at(0.5, rest, limbs: poses.hangGrips)
-        case .pullUp:
+            swing(0.3, poses.swingPush)
+            swing(0.24, poses.swingThroughRight)
+            swing(0.32, poses.swingRight)
             for round in 0..<repeats {
-                at(0.3, poses.pullMid, limbs: poses.hangGrips)
-                at(0.16, poses.pullTop, limbs: poses.hangGrips)
+                swing(0.32, poses.swingThroughLeft)
+                swing(0.32, poses.swingLeft)
+                if round == 0 { signature = time }
+                swing(0.32, poses.swingThroughRight)
+                swing(0.32, poses.swingRight)
+            }
+            swing(0.32, poses.swingThroughLeft)
+            swing(0.26, poses.swingFade)
+            swing(0.4, rest, flows: false)
+        case .pullUp:
+            // Hangs its full weight for a moment, then one long pull that
+            // gets slower toward the top, and a controlled way down.
+            for round in 0..<repeats {
+                at(0.16, poses.pullDead, limbs: poses.hangGrips, flows: true)
+                at(0.2, poses.pullMid, limbs: poses.hangGrips, flows: true)
+                at(0.3, poses.pullTop, limbs: poses.hangGrips)
                 if round == 0 { signature = time }
                 at(0.14, poses.pullTop, limbs: poses.hangGrips)
                 at(0.42, rest, limbs: poses.hangGrips)
@@ -1322,143 +1480,182 @@ struct FigureTimeline: Equatable, Sendable {
                 at(0.36, poses.climbA, limbs: poses.climbFromB, travel: poses.climbReach)
             }
         case .wave:
-            let up = rest.with {
-                $0.armL = -8; $0.elbowL = 4; $0.armR = 148; $0.elbowR = -18; $0.tilt = -7
-            }
-            at(0.3, up)
+            // The weight goes onto the far leg, the elbow leads the arm up and
+            // the forearm swings after it; on the way down it trails again.
+            let up = poses.standing(rest.with {
+                $0.armL = -8; $0.elbowL = 4; $0.armR = 148; $0.elbowR = -18; $0.tilt = -7; $0.x = -0.6; $0.lean = -2
+            })
+            let lift = poses.standing(rest.with {
+                $0.armL = -24; $0.elbowL = 44; $0.armR = 98; $0.elbowR = -78; $0.tilt = -2; $0.x = -0.4
+            })
+            let lower = up.with { $0.armL = -22; $0.elbowL = 40; $0.armR = 92; $0.elbowR = 34; $0.tilt = -3 }
+            at(0.16, lift, limbs: poses.celebratePlant, flows: true)
+            at(0.16, up, limbs: poses.celebratePlant, flows: true)
             signature = time
             for _ in 0..<repeats {
-                at(0.2, up.with { $0.elbowR = 24 })
-                at(0.2, up.with { $0.elbowR = -34 })
+                at(0.2, up.with { $0.elbowR = 24; $0.armR = 144; $0.lean = -3 }, limbs: poses.celebratePlant)
+                at(0.2, up.with { $0.elbowR = -34; $0.armR = 151; $0.lean = -1 }, limbs: poses.celebratePlant)
             }
-            at(0.18, up)
-            at(0.42, rest)
+            at(0.14, up, limbs: poses.celebratePlant, flows: true)
+            at(0.17, lower, limbs: poses.celebratePlant, flows: true)
+            at(0.27, rest, limbs: poses.celebratePlant)
         case .jumpingJacks:
-            let closed = rest.with {
-                $0.armL = -9; $0.elbowL = 0; $0.armR = 9; $0.elbowR = 0; $0.legL = -4; $0.legR = 4
+            // Two small jumps per jack: off the ground with straight legs, a
+            // real flight, and the knees taking each landing while the arms
+            // carry on to the end of their swing.
+            func jack(_ arm: Double, _ elbow: Double, stance: Double, dip: Double = 0) -> FigureJoints {
+                poses.standing(rest.with {
+                    $0.armL = -arm; $0.elbowL = -elbow; $0.armR = arm; $0.elbowR = elbow
+                }, left: 50 - stance, right: 50 + stance, dip: dip)
             }
-            let open = rest.with {
-                $0.armL = -150; $0.elbowL = -22; $0.armR = 150; $0.elbowR = 22
-                $0.legL = -21; $0.kneeL = 4; $0.legR = 21; $0.kneeR = -4
+            let narrow = 50 - poses.footL.x, wide = 15.0
+            func jump(from off: FigureJoints, to touch: FigureJoints, landing: FigureJoints) {
+                at(0.08, off, limbs: poses.celebratePlant, flows: true)
+                at(0.09, off.interpolated(to: touch, 0.5).with { $0.y = -4.5 }, flows: true, flight: true)
+                at(0.1, touch, flows: true, flight: true)
+                at(0.09, landing, limbs: poses.celebratePlant, flows: true)
             }
-            let air = closed.interpolated(to: open, 0.5).with { $0.y = -9 }
-            at(0.22, closed)
+            let closed = jack(12, 4, stance: narrow, dip: 3.2)
+            at(0.2, closed, limbs: poses.celebratePlant, flows: true)
             for round in 0..<repeats {
-                at(0.15, air)
-                at(0.15, open)
+                jump(from: jack(38, 0, stance: narrow), to: jack(122, 4, stance: wide), landing: jack(150, 22, stance: wide, dip: 1.6))
                 if round == 0 { signature = time }
-                at(0.15, air)
-                at(0.15, closed)
+                jump(from: jack(134, 10, stance: wide), to: jack(52, 0, stance: narrow), landing: closed)
             }
-            at(0.34, rest)
+            at(0.34, rest, limbs: poses.celebratePlant)
         case .sideStretch:
-            let up = rest.with {
-                $0.armL = -150; $0.elbowL = -22; $0.armR = 150; $0.elbowR = 22; $0.legL = -7; $0.legR = 7
+            // The hips go out to the other side, so the weight stays over the
+            // planted feet; each bend sinks a little deeper while it holds.
+            let up = poses.standing(rest.with {
+                $0.armL = -150; $0.elbowL = -22; $0.armR = 150; $0.elbowR = 22
+            })
+            func bend(_ lean: Double) -> FigureJoints {
+                poses.standing(up.with {
+                    if lean < 0 {
+                        $0.armL = -63; $0.elbowL = 90; $0.armR = 147; $0.elbowR = 65
+                    } else {
+                        $0.armL = -147; $0.elbowL = -65; $0.armR = 63; $0.elbowR = -90
+                    }
+                    $0.lean = lean; $0.tilt = lean * 0.66; $0.x = -lean * 0.1
+                })
             }
-            let toLeft = up.with {
-                $0.armL = -63; $0.elbowL = 90; $0.armR = 147; $0.elbowR = 65; $0.lean = -18; $0.tilt = -12
+            func stretch(_ dt: Double, _ pose: FigureJoints, flows: Bool = false) {
+                at(dt, pose, limbs: poses.celebratePlant, flows: flows)
             }
-            let toRight = up.with {
-                $0.armL = -147; $0.elbowL = -65; $0.armR = 63; $0.elbowR = -90; $0.lean = 18; $0.tilt = 12
-            }
-            at(0.35, up)
+            stretch(0.35, up, flows: true)
             for round in 0..<repeats {
-                if round > 0 { at(0.45, up) }
-                at(0.55, toLeft)
+                if round > 0 { stretch(0.45, up, flows: true) }
+                stretch(0.55, bend(-18), flows: true)
                 if round == 0 { signature = time }
-                at(0.45, toLeft)
-                at(0.45, up)
-                at(0.55, toRight)
-                at(0.45, toRight)
+                stretch(0.45, bend(-22))
+                stretch(0.45, up, flows: true)
+                stretch(0.55, bend(18), flows: true)
+                stretch(0.45, bend(22))
             }
-            at(0.4, up)
-            at(0.42, rest)
+            stretch(0.4, up, flows: true)
+            stretch(0.42, rest)
         case .march:
             // Front view: a raised knee pokes out sideways above the edge,
-            // the opposite fist pumps up, the body bobs on each step.
-            let neutral = rest.with {
-                $0.armL = -10; $0.elbowL = 0; $0.armR = 10; $0.elbowR = 0
-            }
-            let leftUp = neutral.with {
-                $0.legL = -60; $0.kneeL = 60; $0.armR = 25; $0.elbowR = 95
-                $0.y = -3; $0.tilt = 4
-            }
-            let rightUp = neutral.with {
-                $0.legR = 60; $0.kneeR = -60; $0.armL = -25; $0.elbowL = -95
-                $0.y = -3; $0.tilt = -4
-            }
-            at(0.25, neutral)
+            // the opposite fist pumps up. The weight goes over the standing
+            // foot, which stays planted; both knees give as it changes feet.
+            let neutral = poses.standing(rest.with {
+                $0.armL = -12; $0.elbowL = -4; $0.armR = 12; $0.elbowR = 4
+            }, dip: 0.4)
+            let leftUp = poses.standing(neutral.with {
+                $0.armR = 25; $0.elbowR = 95; $0.armL = -20; $0.elbowL = -6
+                $0.x = 2.4; $0.lean = -2; $0.tilt = 4; $0.legL = -60; $0.kneeL = 60
+            }, on: .legR)
+            let rightUp = poses.standing(neutral.with {
+                $0.armL = -25; $0.elbowL = -95; $0.armR = 20; $0.elbowR = 6
+                $0.x = -2.4; $0.lean = 2; $0.tilt = -4; $0.legR = 60; $0.kneeR = -60
+            }, on: .legL)
+            let onRight = LimbPaths(legR: LimbPath(bend: -1)), onLeft = LimbPaths(legL: LimbPath(bend: 1))
+            at(0.25, neutral, limbs: poses.celebratePlant, flows: true)
             for round in 0..<repeats {
-                at(0.22, leftUp)
+                at(0.23, leftUp, limbs: onRight)
                 if round == 0 { signature = time }
-                at(0.18, neutral)
-                at(0.22, rightUp)
-                at(0.18, neutral)
+                at(0.17, neutral, limbs: onRight, flows: true)
+                at(0.23, rightUp, limbs: onLeft)
+                at(0.17, neutral, limbs: onLeft, flows: true)
             }
-            at(0.3, rest)
+            at(0.3, rest, limbs: poses.celebratePlant)
         case .wormWalk:
             // Turn sideways and kneel, hands down, lie flat; then per cycle
             // the feet hop up to the hands (hips up) and the hands reach a
             // stride ahead (flat again) — only that half travels. Push up
             // onto hands and knees, kneel, stand.
-            at(0.4, poses.wormKneel, limbs: poses.wormStepBack)
-            at(0.3, poses.wormCrawl, limbs: .feet)
+            at(0.32, poses.wormHalfKneel, limbs: poses.wormStepBack, flows: true)
+            at(0.2, poses.wormKneel, limbs: poses.wormStepIn, flows: true)
+            at(0.28, poses.wormCrawl, limbs: .feet, flows: true)
             at(0.4, poses.wormFlat, limbs: poses.wormStretch)
             for _ in 0..<repeats {
                 at(0.38, poses.wormArch, limbs: poses.wormToArch)
                 at(0.38, poses.wormFlat, limbs: poses.wormToFlat, travel: poses.wormStride)
             }
-            at(0.4, poses.wormCrawl, limbs: poses.wormStretch)
-            at(0.3, poses.wormKneel, limbs: .feet)
-            at(0.4, rest, limbs: poses.wormStepBack)
+            at(0.4, poses.wormCrawl, limbs: poses.wormStretch, flows: true)
+            at(0.28, poses.wormKneel, limbs: .feet, flows: true)
+            at(0.2, poses.wormHalfKneel, limbs: poses.wormStepIn, flows: true)
+            at(0.32, rest, limbs: poses.wormStepBack)
         case .handstand:
-            // Arms up, half a cartwheel onto the hands, legs over into the
-            // handstand, wobble, and the same way back.
-            at(0.3, poses.handstandReach)
-            at(0.36, poses.handstandCartwheel, limbs: poses.handstandLunge)
-            at(0.3, poses.handstandKick, limbs: .hands)
-            at(0.3, poses.handstand, limbs: .hands)
+            // Arms up, a step out into half a cartwheel onto the hands, the
+            // legs over into the handstand in one go. It tips past the
+            // balance and back, less each time, and comes down the same way.
+            at(0.3, poses.handstandReach, flows: true)
+            at(0.26, poses.handstandLunge, limbs: poses.handstandStep, flows: true)
+            at(0.24, poses.handstandCartwheel, limbs: poses.handstandOver, flows: true)
+            at(0.24, poses.handstandKick, limbs: .hands, flows: true)
+            at(0.3, poses.handstand, limbs: .hands, flows: true)
             signature = time
-            for _ in 0..<repeats {
-                at(0.32, poses.handstandWobbleL, limbs: .hands)
-                at(0.32, poses.handstandWobbleR, limbs: .hands)
+            for round in 0..<repeats {
+                let share = 1 / Double(round + 1)
+                at(0.32, poses.handstandWobble(poses.handstandWobbleR, share), limbs: .hands)
+                at(0.32, poses.handstandWobble(poses.handstandWobbleL, share * 0.7), limbs: .hands)
             }
             at(0.3, poses.handstand, limbs: .hands)
-            at(0.3, poses.handstandKick, limbs: .hands)
-            at(0.3, poses.handstandCartwheel, limbs: .hands)
-            at(0.36, poses.handstandReach, limbs: poses.handstandLunge)
+            at(0.32, poses.handstandKick, limbs: .hands, flows: true)
+            at(0.24, poses.handstandCartwheel, limbs: .hands, flows: true)
+            at(0.24, poses.handstandLunge, limbs: poses.handstandOver, flows: true)
+            at(0.3, poses.handstandReach, limbs: poses.handstandStep, flows: true)
             at(0.36, rest)
         case .run:
-            // Turn sideways into the first stride, run `repeats` cycles
-            // (sampled densely, linear in between), turn back to the front.
+            // Turn sideways and sink into the knees, off into the first
+            // stride, run `repeats` cycles (sampled densely, linear in
+            // between), brake on the front foot and turn back to the front.
             // Every sample carries its share of the stride, so the figure
-            // moves exactly as far as its planted feet push it back.
-            at(0.22, FigureJoints.edgeRun(phase: 0))
+            // moves exactly as far as its planted feet push it back; the
+            // pace picks up over the first step and drops in the last.
+            at(0.22, poses.runReady, limbs: poses.runShuffle, flows: true)
+            at(0.16, FigureJoints.edgeRun(phase: 0), limbs: poses.runShuffle)
             let runStart = time
             let samples = Self.runSamplesPerCycle
             for i in 1...(repeats * samples) {
+                let phase = Double(i) / Double(samples)
+                let pace = FigureJoints.edgeRunPace(phase: phase - 0.5 / Double(samples), of: Double(repeats))
                 at(
-                    FigureJoints.runCycle / Double(samples), FigureJoints.edgeRun(phase: Double(i) / Double(samples)),
+                    FigureJoints.runCycle / Double(samples) / pace, FigureJoints.edgeRun(phase: phase),
                     .linear, travel: FigureJoints.edgeRunStride / Double(samples)
                 )
             }
             walk = runStart...time
-            at(0.3, rest)
+            at(0.17, poses.runBrake, .quadOut, limbs: poses.runPlant)
+            at(0.34, rest, limbs: poses.runShuffle)
         case .celebrate:
             // Crouch, spring up into the V and hop on the spot, landing with
             // the knees giving; then stand tall in the V (the podium), nod
             // side to side and bring the arms down.
-            at(0.24, poses.celebrateCrouch, limbs: poses.celebratePlant)
+            at(0.26, poses.celebrateCrouch, limbs: poses.celebratePlant, flows: true)
             for _ in 0..<repeats {
-                at(0.2, poses.celebrateAir, .outCubic)
-                at(0.18, poses.celebrateLand, .in)
+                at(0.1, poses.celebrateTakeoff, limbs: poses.celebratePlant, flows: true)
+                at(0.16, poses.celebrateAir, flows: true, flight: true)
+                at(0.15, poses.celebrateTouch, flows: true, flight: true)
+                at(0.11, poses.celebrateLand, limbs: poses.celebratePlant, flows: true)
             }
             at(0.22, poses.celebrateVictory, limbs: poses.celebratePlant)
             signature = time
             at(0.28, poses.celebrateVictory.with { $0.tilt = -8 })
             at(0.28, poses.celebrateVictory.with { $0.tilt = 8 })
-            at(0.2, poses.celebrateVictory)
-            at(0.42, rest)
+            at(0.2, poses.celebrateVictory, flows: true)
+            at(0.42, rest, limbs: poses.celebratePlant)
         case .champagne:
             // The bottle pops into the hand. Per repeat it is shaken hard and
             // goes off to the right (a cork, a burst, the spray dying down),
@@ -1498,15 +1695,34 @@ struct FigureTimeline: Equatable, Sendable {
             // Each pose is hit from the arms down. Facing left, the arms
             // down are seen mirrored (the same drawing), so turning never
             // squashes the figure flat.
+            // Between two stances the feet step, one at a time: the left one
+            // with the arms going down, the other one into the pose.
             var facing = 1.0
-            func down() -> FigureJoints { facing < 0 ? poses.flexArmsDown.flippedFacing : poses.flexArmsDown }
-            func hit(_ pose: FigureJoints, first: Bool = false) {
-                at(first ? 0.2 : 0.16, down(), limbs: poses.celebratePlant)
-                if pose.facing != facing {
-                    facing = pose.facing
-                    at(0, down())
+            var feet = (left: Double(poses.footL.x), right: Double(poses.footR.x))
+            func step(_ limb: FigureLimb) -> LimbPaths {
+                func path(_ leg: FigureLimb, _ bend: Double) -> LimbPath {
+                    LimbPath(lift: CGVector(dx: 0, dy: leg == limb ? -2.4 : 0), bend: bend)
                 }
-                at(0.3, pose, .out, limbs: poses.celebratePlant)
+                return LimbPaths(legL: path(.legL, 1), legR: path(.legR, -1))
+            }
+            func hit(_ pose: FigureJoints, first: Bool = false) {
+                let end = FigureSkeleton(pose)
+                let turns = pose.facing != facing
+                // Seen the other way round the limbs swap names.
+                if turns { feet = (left: feet.right, right: feet.left) }
+                feet.left = end.end(of: .legL).x
+                let mirrored = pose.facing < 0
+                let down = poses.standing(
+                    poses.flexArmsDown, left: mirrored ? feet.right : feet.left, right: mirrored ? feet.left : feet.right,
+                    dip: 1.4
+                )
+                at(first ? 0.2 : 0.16, facing < 0 ? down.flippedFacing : down, limbs: step(turns ? .legR : .legL))
+                if turns {
+                    facing = pose.facing
+                    at(0, mirrored ? down.flippedFacing : down)
+                }
+                at(0.3, pose, .out, limbs: step(.legR))
+                feet.right = end.end(of: .legR).x
                 if first { signature = time }
                 at(0.14, poses.squeezed(pose))
                 at(0.28, poses.squeezed(pose))
@@ -1519,8 +1735,8 @@ struct FigureTimeline: Equatable, Sendable {
                 hit(poses.flexAbs)
             }
             hit(poses.flexDoubleBiceps)
-            at(0.2, down(), limbs: poses.celebratePlant)
-            at(0.3, rest, limbs: poses.celebratePlant)
+            at(0.2, poses.standing(poses.flexArmsDown, right: feet.right), limbs: step(.legL))
+            at(0.3, rest, limbs: step(.legR))
         case .nap:
             // A big yawn (the head rolling back and over), down to kneel the
             // worm's way, then onto its side along the edge. Asleep, it
@@ -1529,8 +1745,10 @@ struct FigureTimeline: Equatable, Sendable {
             at(0.45, poses.napYawn, .quadOut)
             at(0.5, poses.napYawn.with { $0.tilt = -6 })
             at(0.4, rest)
-            at(0.45, poses.wormKneel, limbs: poses.wormStepBack)
-            at(0.55, poses.napAsleep, limbs: poses.napHands)
+            at(0.36, poses.wormHalfKneel, limbs: poses.wormStepBack, flows: true)
+            at(0.24, poses.wormKneel, limbs: poses.wormStepIn, flows: true)
+            at(0.3, poses.napProp, limbs: poses.napLower, flows: true)
+            at(0.42, poses.napAsleep, limbs: poses.napLower)
             let asleep = time
             for round in 0..<repeats {
                 at(1.1, poses.napInhale, limbs: .hands)
@@ -1540,8 +1758,10 @@ struct FigureTimeline: Equatable, Sendable {
             snooze = asleep...time
             at(0.09, poses.napStartle, .quadOut, limbs: .hands)
             at(0.4, poses.napStartle)
-            at(0.45, poses.wormKneel, limbs: poses.napHands)
-            at(0.45, rest, limbs: poses.wormStepBack)
+            at(0.34, poses.napProp, limbs: poses.napLower, flows: true)
+            at(0.28, poses.wormKneel, limbs: poses.napLower, flows: true)
+            at(0.22, poses.wormHalfKneel, limbs: poses.wormStepIn, flows: true)
+            at(0.36, rest, limbs: poses.wormStepBack)
             at(0.15, rest.with { $0.tilt = 9 })
             at(0.15, rest.with { $0.tilt = -9 })
             at(0.18, rest)
@@ -1551,11 +1771,10 @@ struct FigureTimeline: Equatable, Sendable {
             // turns to the front while hidden. A dip, a pull-up and a look
             // around over the edge, then up like the climb's entrance; a
             // moment, and a wipe of the brow.
-            at(0.32, poses.slipStep)
-            at(0.08, poses.slipStep)
-            at(0.13, poses.slipKick, .quadOut)
-            at(0.12, poses.slipTip)
-            at(0.2, poses.slipCaught, .quadIn)
+            at(0.36, poses.slipStep, flows: true)
+            at(0.14, poses.slipKick, flows: true)
+            at(0.12, poses.slipTip, flows: true, flight: true)
+            at(0.2, poses.slipCaught, flight: true)
             at(0.09, poses.slipSag, .quadOut)
             at(0.16, poses.slipCaught)
             at(0.35, Self.climbHang)
@@ -1568,10 +1787,8 @@ struct FigureTimeline: Equatable, Sendable {
                 if round == 0 { signature = time }
                 at(0.25, poses.slipLookRight)
             }
-            at(0.18, Self.climbPulled)
-            at(0.3, Self.climbKnee)
-            at(0.26, rest.with { $0.y = -2 }, .out)
-            at(0.14, rest)
+            at(0.18, Self.climbPulled, flows: true)
+            play(Self.climbUpSteps)
             at(0.25, rest)
             at(0.28, poses.slipWipeIn, limbs: poses.slipWipe)
             at(0.22, poses.slipWipeOut, limbs: poses.slipWipe)
@@ -1585,7 +1802,7 @@ struct FigureTimeline: Equatable, Sendable {
         } else {
             hiddenPause = nil
         }
-        keyframes = frames
+        keyframes = FigureMotionCurve.resolved(frames)
         fadesIn = false
         // Travel set by the limbs: the window spans its segments.
         let travelled = frames.indices.filter { frames[$0].travel > 0 }
@@ -1643,7 +1860,7 @@ struct FigureTimeline: Equatable, Sendable {
         switch edge {
         case .bottom:
             return [
-                Step(duration: 0.5, joints: poses.pullTop, limbs: poses.hangGrips),
+                Step(duration: 0.5, joints: poses.pullTop, limbs: poses.hangGrips, flows: true),
                 Step(duration: 0.32, joints: poses.hang, limbs: poses.hangGrips),
                 Step(duration: 0.14, joints: poses.hangSag, limbs: poses.hangGrips),
                 Step(duration: 0.18, joints: poses.hang, limbs: poses.hangGrips),
@@ -1676,7 +1893,10 @@ struct FigureTimeline: Equatable, Sendable {
     static func reversed(_ steps: [Step], from start: FigureJoints) -> [Step] {
         let poses = [start] + steps.map(\.joints)
         return steps.indices.reversed().map { i in
-            Step(duration: steps[i].duration, joints: poses[i], easing: steps[i].easing.reversed, limbs: steps[i].limbs)
+            Step(
+                duration: steps[i].duration, joints: poses[i], easing: steps[i].easing.reversed, limbs: steps[i].limbs,
+                flows: i > 0 && steps[i - 1].flows
+            )
         }
     }
 
@@ -1738,21 +1958,30 @@ struct FigureTimeline: Equatable, Sendable {
         $0.lean = -4; $0.y = 14 + behind; $0.tilt = -5
     }
 
+    /// One foot on the edge, the body coming up over it, the other leg still
+    /// behind the card.
+    static let climbStep = FigureJoints.rest.with {
+        $0.armL = -34; $0.elbowL = 44; $0.armR = 44; $0.elbowR = -40
+        $0.legR = 5; $0.kneeR = -4; $0.lean = 4; $0.x = -1.5; $0.y = 17; $0.tilt = -2
+    }.placing(.legL, at: FigureEdgePoses.footL, bend: 1)
+
     /// The climb after `hiddenPose(.climb)`: grab, hang, pull up (elbows out,
-    /// hands stay on the edge), knee on the edge with arms pushing down,
-    /// stand up with a small overshoot. 1.4 s at tempo 1.
+    /// hands stay on the edge), press up on straight arms, a foot onto the
+    /// edge, and the leg pushes the rest up. 1.4 s at tempo 1.
     private static let climbSteps: [Step] = {
-        let rest = FigureJoints.rest
         let sag = climbHang.with { $0.y = 63.5 + behind; $0.tilt = 4 }
         return [
             Step(duration: 0.22, joints: climbHang, easing: .out),
             Step(duration: 0.12, joints: sag),
-            Step(duration: 0.38, joints: climbPulled),
-            Step(duration: 0.28, joints: climbKnee),
-            Step(duration: 0.26, joints: rest.with { $0.y = -2 }, easing: .out),
-            Step(duration: 0.14, joints: rest),
-        ]
+            Step(duration: 0.36, joints: climbPulled, flows: true),
+        ] + climbUpSteps
     }()
+    /// From `climbPulled` up to standing (the climb's end, the slip's too).
+    static let climbUpSteps: [Step] = [
+        Step(duration: 0.24, joints: climbKnee, flows: true),
+        Step(duration: 0.18, joints: climbStep, flows: true),
+        Step(duration: 0.28, joints: .rest, limbs: LimbPaths(legL: LimbPath(bend: 1))),
+    ]
 
     /// 0…1 along the walk at `time` (0 before, 1 after); nil when the
     /// sequence doesn't walk. With `walkDistance` it follows the travelling
@@ -1825,11 +2054,12 @@ struct FigureTimeline: Equatable, Sendable {
         guard let first = keyframes.first else { return .rest }
         if time <= first.time { return first.joints }
         for (a, b) in zip(keyframes, keyframes.dropFirst()) where time <= b.time {
+            // Keyframes themselves are exact.
+            if time == b.time, b.time > a.time { return b.joints }
             let u = (time - a.time) / max(b.time - a.time, 1e-6)
             let progress = Self.ease(u, b.easing)
-            let pose = a.joints.interpolated(to: b.joints, progress)
-            // Keyframes themselves are exact; between them the placed limbs
-            // are re-solved so grips hold.
+            let pose = FigureMotionCurve.pose(from: a, to: b, u: u, progress: progress)
+            // Between keyframes the placed limbs are re-solved so grips hold.
             guard !b.limbs.isEmpty, u > 0, u < 1, a.joints != b.joints else { return pose }
             return Self.placingLimbs(pose, paths: b.limbs, from: a.joints, to: b.joints, progress: progress, u: u)
         }
