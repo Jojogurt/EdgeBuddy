@@ -29,14 +29,14 @@ Decisions:
   climb, and the rest (breathing would keep the clock running).
 - Android parity fixtures (Phase 7) must be exported after this lands: poses and lengths changed.
 
-Audit of the stage and the public API, fixed on the same branch: see CHANGELOG "Unreleased".
+Audit of the stage and the public API, fixed on the same branch: see CHANGELOG 0.9.0.
 Left open: the `PeekingFigureView` state machine has no direct tests (extract its decisions into
 pure functions like `FigureChain`); the tappable area is the figure's whole box, not its outline.
 - [x] Discussed
 - [x] Researched
 - [x] Planned
 - [x] Executed
-- [ ] Committed (on the branch; not merged or released)
+- [x] Committed, merged and released as 0.9.0 (2026-12-24)
 
 ---
 

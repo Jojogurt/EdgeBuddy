@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org); until 1.0 the public API may still
 change in minor releases.
 
-## Unreleased
+## 0.9.0 - 2026-12-24
 
 - Changed: building the package now needs Xcode 26 or later (was 16). Apps can still run on
   iOS 18 and macOS 15.
