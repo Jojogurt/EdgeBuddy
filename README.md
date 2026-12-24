@@ -6,7 +6,7 @@
 
 A tiny stick figure that lives on the edges of your SwiftUI cards.
 
-<p align="center"><img src="Examples/Media/demo.gif" width="240" alt="The figure climbing out from behind a card and waving"></p>
+<p align="center"><img src="Examples/Media/demo.gif" width="300" alt="The figure comes out from behind a card, does a handstand, swings under the card and marches on the next one"></p>
 
 EdgeBuddy adds one small, single-colour figure to a screen. It comes out from
 behind a card you mark, plays a short random action, goes back and comes out
