@@ -49,7 +49,7 @@ extension FigureEdgePoses {
 
     // MARK: The handstand
 
-    private static let handL = onEdge(79.4), handR = onEdge(82)
+    private static let handL = onEdge(77.6), handR = onEdge(80.8)
     /// The front (far) foot in the lunge, and where the back one stays.
     private static let frontFoot = onEdge(51), backFoot = onEdge(32)
 
@@ -59,7 +59,7 @@ extension FigureEdgePoses {
         arms: Double, lean: Double, tilt: Double, _ change: (inout FigureJoints) -> Void
     ) -> FigureJoints {
         let a = arms * .pi / 180, b = lean * .pi / 180
-        let shoulder = CGPoint(x: Double(handL.x + handR.x) / 2 - 28.3 * sin(a), y: 28.3 * cos(a))
+        let shoulder = CGPoint(x: Double(handL.x + handR.x) / 2 - 28.1 * sin(a), y: 28.1 * cos(a))
         return side(x: Double(shoulder.x) - 22 * sin(b), height: Double(shoulder.y) - 22 * cos(b), lean: lean, tilt: tilt) {
             $0.armL = 180 - arms; $0.armR = 180 - arms
             change(&$0)
@@ -87,18 +87,19 @@ extension FigureEdgePoses {
         $0.legR = -146; $0.kneeR = -3; $0.legL = -24; $0.kneeL = -26
     }
     /// The hip nearly over the hands, the back leg up, the other following.
-    static let handstandRise = onHands(arms: 6, lean: 169, tilt: -3) {
+    static let handstandRise = onHands(arms: 6, lean: 169, tilt: -7) {
         $0.legR = -183; $0.kneeR = -2; $0.legL = -110; $0.kneeL = -32
     }
-    /// Balanced: arms, body and legs in one line, the legs together.
+    /// Balanced on straight arms, the legs split like scissors, the eyes on
+    /// the hands (in one line it would read as a stick).
     static let handstand = handstandBalance(0)
     /// A hair past the balance as the second leg arrives.
-    static let handstandOver = handstandBalance(0.8)
+    static let handstandOver = handstandBalance(0.6)
     /// The balance off by `tip` (+ = the feet falling over forward): the
-    /// hands hold, the hip and the legs lean out and back.
+    /// hands hold, the hip leans out and back, the legs open and close.
     static func handstandBalance(_ tip: Double) -> FigureJoints {
-        onHands(arms: -2 * tip, lean: 180 + 4 * tip, tilt: 0) {
-            $0.legR = -181 - 8 * tip; $0.legL = -179 - 6 * tip; $0.kneeL = -3 * abs(tip); $0.kneeR = -3 * abs(tip)
+        onHands(arms: 3 - 2 * tip, lean: 176 + 5 * tip, tilt: -9 - 2 * tip) {
+            $0.legR = -200 - 7 * tip; $0.kneeR = -4; $0.legL = -152 - 9 * tip; $0.kneeL = -22 + 8 * tip
         }
     }
     /// The step forward (and back): the front foot travels, the back one
