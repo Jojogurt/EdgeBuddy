@@ -42,7 +42,7 @@ waits for the scroll to stop before coming out again.
 ## Requirements
 
 - iOS 18+ (also builds for macOS 15+)
-- Swift 6 (strict concurrency), Xcode 16+
+- Swift 6 (strict concurrency), Xcode 26+
 
 ## Installation
 

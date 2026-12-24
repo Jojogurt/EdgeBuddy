@@ -6,7 +6,7 @@ local sources.
 
 ## Run it
 
-Open `EdgeBuddyDemo.xcodeproj` in Xcode 16 or later, pick an iPhone simulator
+Open `EdgeBuddyDemo.xcodeproj` in Xcode 26 or later, pick an iPhone simulator
 or "My Mac" and run. No XcodeGen needed; `project.yml` is only the source the
 project was generated from (`xcodegen generate` in this folder).
 
