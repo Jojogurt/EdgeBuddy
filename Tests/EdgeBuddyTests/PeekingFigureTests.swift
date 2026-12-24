@@ -1005,6 +1005,13 @@ struct PeekingFigureTests {
         }
         #expect(FigureStyle(appearDelay: 0...0).entranceDelay(using: &generator) == 0)
         #expect(FigureStyle(appearDelay: 1.5...1.5).entranceDelay(using: &generator) == 1.5)
+        // Odd input never traps: an endless delay is capped, a tempo that isn't a number is 1.
+        #expect(FigureStyle(appearDelay: 0...(.infinity)).entranceDelay(using: &generator) <= 3600)
+        #expect(FigureStyle(tempo: .nan, appearDelay: 2...2).entranceDelay(using: &generator) == 2)
+        #expect(FigureTimeline(action: .wave, entrance: nil, reduceMotion: false, tempo: .nan).duration ==
+            FigureTimeline(action: .wave, entrance: nil, reduceMotion: false).duration)
+        let pin = FigurePin(anchor: "hero", pose: .wave, spot: .nan)
+        #expect(pin == pin && pin.spot == 0.5)
     }
 
     // MARK: - No repeats

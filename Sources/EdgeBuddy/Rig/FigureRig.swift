@@ -976,13 +976,13 @@ enum FigureEdgePoses {
         $0.armR = 25; $0.elbowR = 125; $0.bottle = 1; $0.bottleAngle = 180; $0.tilt = 5
     }
     /// Shaking it hard, the thumb on the mouth: up…
-    static let champagneShakeUp = champagneShow.with {
+    static let champagneShakeUp = standing(champagneShow.with {
         $0.armR = 2; $0.elbowR = 168; $0.bottleAngle = 160; $0.tilt = 0; $0.lean = -3
-    }
+    })
     /// …and down.
-    static let champagneShakeDown = champagneShow.with {
+    static let champagneShakeDown = standing(champagneShow.with {
         $0.armR = 44; $0.elbowR = 86; $0.bottleAngle = 202; $0.tilt = 9; $0.lean = 3
-    }
+    }, dip: 0.9)
     /// It goes off to the right: the bottle thrust up by the head, tipped to
     /// the right, the other fist up (the champagne's hold frame).
     static let champagneRight = rest.with {
@@ -1002,6 +1002,12 @@ enum FigureEdgePoses {
     /// Aiming left just before it goes off.
     static let champagneAimLeft = champagneLeft.with { $0.spray = 0; $0.tilt = 3; $0.lean = 2 }
         .placing(.armR, at: CGPoint(x: 38, y: 50), bend: -1)
+    /// The bottle kicking as it goes off: the body thrown back from the
+    /// spray, the knees giving, before it steadies into `burst`.
+    static func champagneKick(_ burst: FigureJoints) -> FigureJoints {
+        let back = burst.bottleAngle < 180 ? -1.0 : 1.0
+        return standing(burst.with { $0.lean += 6 * back; $0.tilt += 4 * back }, dip: 0.9)
+    }
     /// A swig: the bottle's mouth at the mouth, tipped up.
     static let champagneSwig: FigureJoints = {
         let base = rest.with { $0.bottle = 1; $0.bottleAngle = 300; $0.tilt = 7; $0.elbowR = 100 }
@@ -1333,7 +1339,8 @@ struct FigureTimeline: Equatable, Sendable {
         relocating: Bool = false, from previousEdge: FigureEdge? = nil, pose previousPose: FigureJoints? = nil,
         tempo: Double = 1, variation: FigureVariation = .standard
     ) {
-        let pace = max(tempo * variation.tempoScale, 0.1)
+        let speed = tempo * variation.tempoScale
+        let pace = speed.isFinite ? max(speed, 0.1) : 1
         var frames: [Keyframe] = []
         var time = 0.0
         func at(
@@ -1669,14 +1676,14 @@ struct FigureTimeline: Equatable, Sendable {
                     (poses.champagneAimRight, poses.champagneRight), (poses.champagneAimLeft, poses.champagneLeft),
                 ] {
                     for _ in 0..<3 {
-                        at(0.075, poses.champagneShakeUp)
-                        at(0.075, poses.champagneShakeDown)
+                        at(0.075, poses.champagneShakeUp, limbs: poses.celebratePlant)
+                        at(0.075, poses.champagneShakeDown, limbs: poses.celebratePlant)
                     }
-                    at(0.2, aim)
+                    at(0.2, aim, limbs: poses.celebratePlant)
                     if sprayStart == nil { sprayStart = time }
-                    at(0.09, burst, .out)
+                    at(0.09, poses.champagneKick(burst), .out, limbs: poses.celebratePlant)
                     bursts.append(time)
-                    at(0.3, burst)
+                    at(0.3, burst, limbs: poses.celebratePlant)
                     if signature == nil { signature = time }
                     at(0.35, burst.with { $0.spray = 0.4 })
                     at(0.3, burst.with { $0.spray = 0 })

@@ -150,7 +150,8 @@ public struct FigurePin: Hashable, @unchecked Sendable {
         spot: Double = 0.5, animated: Bool = true
     ) {
         self.init(
-            anchor: AnyHashable(anchor), edge: edge, action: action, spot: min(max(spot, 0), 1), animated: animated
+            anchor: AnyHashable(anchor), edge: edge, action: action,
+            spot: spot.isNaN ? 0.5 : min(max(spot, 0), 1), animated: animated
         )
     }
 
